@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>KDE LLM Python IDE</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  :root {
+    --kde-bg: #232629;
+    --kde-bg-alt: #31363b;
+    --kde-panel: #2a2e32;
+    --kde-accent: #3daee9;
+    --kde-accent-soft: rgba(61, 174, 233, 0.18);
+    --kde-border: #4d4d4d;
+    --kde-text: #eff0f1;
+    --kde-text-muted: #bdc3c7;
+    --kde-error: #da4453;
+    --kde-success: #27ae60;
+    --font-mono: "Fira Code", "JetBrains Mono", "Consolas", monospace;
+    --font-ui: "Noto Sans", "Segoe UI", system-ui, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    background: radial-gradient(circle at top left, #31363b 0, #232629 40%, #151719 100%);
+    color: var(--kde-text);
+    font-family: var(--font-ui);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Top title bar (KDE-like) */
+  .titlebar {
+    height: 32px;
+    background: linear-gradient(to right, #151719, #232629);
+    border-bottom: 1px solid #000;
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    -webkit-app-region: drag;
+  }
+
+  .titlebar-left {
+    display: flex;
+    gap: 6px;
+    margin-right: 10px;
+  }
+
+  .window-btn {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1px solid #000;
+  }
+
+  .window-btn.close {
+    background: #da4453;
+  }
+
+  .window-btn.min {
+    background: #fdbc40;
+  }
+
+  .window-btn.max {
+    background: #35c759;
+  }
+
+  .titlebar-title {
+    font-size: 13px;
+    color: var(--kde-text-muted);
+  }
+
+  /* Main layout */
+  .main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 2.2fr 1.8fr;
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      "toolbar toolbar"
+      "editor  side"
+      "status  status";
+    gap: 0;
+    background: var(--kde-bg);
+  }
+
+  /* Toolbar */
+  .toolbar {
+    grid-area: toolbar;
+    background: var(--kde-panel);
+    border-bottom: 1px solid var(--kde-border);
+    display: flex;
+    align-items: center;
+    padding: 4px 8px;
+    gap: 8px;
+  }
+
+  .toolbar button,
+  .toolbar select {
+    background: var(--kde-bg-alt);
+    border: 1px solid var(--kde-border);
+    color: var(--kde-text);
+    font-size: 12px;
+    padding: 4px 8px;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+
+  .toolbar button:hover {
+    border-color: var(--kde-accent);
+    background: #384048;
+  }
+
+  .toolbar button.primary {
+    background: var(--kde-accent);
+    border-color: var(--kde-accent);
+    color: #000;
+    font-weight: 600;
+  }
+
+  .toolbar button.primary:hover {
+    filter: brightness(1.1);
+  }
+
+  .toolbar .spacer {
+    flex: 1;
+  }
+
+  /* Editor area */
+  .editor-pane {
+    grid-area: editor;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--kde-border);
+    background: var(--kde-bg);
+  }
+
+  .pane-header {
+    height: 26px;
+    background: var(--kde-bg-alt);
+    border-bottom: 1px solid var(--kde-border);
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    font-size: 12px;
+    color: var(--kde-text-muted);
+  }
+
+  .pane-header span {
+    margin-right: 8px;
+  }
+
+  .pane-header .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-right: 6px;
+    background: var(--kde-accent);
+  }
+
+  .editor {
+    flex: 1;
+    position: relative;
+    background: #151719;
+  }
+
+  .editor textarea {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: none;
+    resize: none;
+    padding: 10px 12px;
+    background: transparent;
+    color: var(--kde-text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.4;
+    outline: none;
+    tab-size: 4;
+    white-space: pre;
+    overflow: auto;
+  }
+
+  /* Side pane: Console + LLM */
+  .side-pane {
+    grid-area: side;
+    display: flex;
+    flex-direction: column;
+    background: var(--kde-bg);
+  }
+
+  .side-tabs {
+    display: flex;
+    background: var(--kde-bg-alt);
+    border-bottom: 1px solid var(--kde-border);
+  }
+
+  .side-tab {
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    color: var(--kde-text-muted);
+    border-right: 1px solid var(--kde-border);
+  }
+
+  .side-tab.active {
+    background: #151719;
+    color: var(--kde-accent);
+    font-weight: 600;
+  }
+
+  .side-content {
+    flex: 1;
+    position: relative;
+  }
+
+  .side-panel {
+    position: absolute;
+    inset: 0;
+    display: none;
+    padding: 8px;
+    font-size: 12px;
+  }
+
+  .side-panel.active {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .console-output,
+  .llm-output {
+    flex: 1;
+    background: #151719;
+    border: 1px solid var(--kde-border);
+    border-radius: 3px;
+    padding: 6px 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--kde-text);
+    overflow: auto;
+    white-space: pre-wrap;
+  }
+
+  .console-output {
+    border-color: #444;
+  }
+
+  .llm-output {
+    border-color: var(--kde-accent-soft);
+  }
+
+  .llm-input-row {
+    margin-top: 6px;
+    display: flex;
+    gap: 6px;
+  }
+
+  .llm-input-row textarea {
+    flex: 1;
+    min-height: 40px;
+    max-height: 80px;
+    resize: vertical;
+    border-radius: 3px;
+    border: 1px solid var(--kde-border);
+    background: #151719;
+    color: var(--kde-text);
+    font-family: var(--font-ui);
+    font-size: 12px;
+    padding: 4px 6px;
+    outline: none;
+  }
+
+  .llm-input-row button {
+    background: var(--kde-accent);
+    border: 1px solid var(--kde-accent);
+    color: #000;
+    font-size: 12px;
+    padding: 4px 8px;
+    border-radius: 3px;
+    cursor: pointer;
+    align-self: flex-start;
+    font-weight: 600;
+  }
+
+  .llm-input-row button:hover {
+    filter: brightness(1.1);
+  }
+
+  .badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--kde-accent-soft);
+    color: var(--kde-accent);
+    font-size: 10px;
+    margin-left: 6px;
+  }
+
+  /* Status bar */
+  .statusbar {
+    grid-area: status;
+    height: 22px;
+    background: var(--kde-panel);
+    border-top: 1px solid var(--kde-border);
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    font-size: 11px;
+    color: var(--kde-text-muted);
+    gap: 12px;
+  }
+
+  .status-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--kde-success);
+  }
+
+  .status-dot.error {
+    background: var(--kde-error);
+  }
+
+  .status-right {
+    margin-left: auto;
+    display: flex;
+    gap: 10px;
+  }
+
+  /* Small helpers */
+  .mono {
+    font-family: var(--font-mono);
+  }
+
+  .muted {
+    color: var(--kde-text-muted);
+  }
+
+  .linkish {
+    color: var(--kde-accent);
+    cursor: pointer;
+  }
+
+  @media (max-width: 900px) {
+    .main {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto 1.2fr 1.2fr auto;
+      grid-template-areas:
+        "toolbar"
+        "editor"
+        "side"
+        "status";
+    }
+    .editor-pane {
+      border-right: none;
+      border-bottom: 1px solid var(--kde-border);
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="titlebar">
+    <div class="titlebar-left">
+      <div class="window-btn close"></div>
+      <div class="window-btn min"></div>
+      <div class="window-btn max"></div>
+    </div>
+    <div class="titlebar-title">KDE LLM Python IDE</div>
+  </div>
+
+  <div class="main">
+    <!-- Toolbar -->
+    <div class="toolbar">
+      <button id="btn-run" class="primary">Run ▶</button>
+      <button id="btn-clear-console">Clear Console</button>
+      <button id="btn-format">Format</button>
+      <span class="spacer"></span>
+      <span class="muted mono">Python (external backend)</span>
+      <select id="llm-model">
+        <option value="gpt-4.1-mini">LLM: gpt-4.1-mini</option>
+        <option value="gpt-4.1">LLM: gpt-4.1</option>
+        <option value="local-llm">LLM: local-llm</option>
+      </select>
+    </div>
+
+    <!-- Editor pane -->
+    <div class="editor-pane">
+      <div class="pane-header">
+        <span class="dot"></span>
+        <span>main.py</span>
+        <span class="badge">PYTHON</span>
+      </div>
+      <div class="editor">
+        <textarea id="editor" spellcheck="false">
+print("Hello from KDE LLM Python IDE!")
+
+for i in range(3):
+    print("Line", i)
+        </textarea>
+      </div>
+    </div>
+
+    <!-- Side pane: Console + LLM -->
+    <div class="side-pane">
+      <div class="side-tabs">
+        <div class="side-tab active" data-target="console-panel">Console</div>
+        <div class="side-tab" data-target="llm-panel">AI Assistant</div>
+      </div>
+      <div class="side-content">
+        <!-- Console panel -->
+        <div id="console-panel" class="side-panel active">
+          <div class="console-output" id="console-output"></div>
+        </div>
+
+        <!-- LLM panel -->
+        <div id="llm-panel" class="side-panel">
+          <div class="llm-output" id="llm-output">
+            <span class="muted">
+              Ask the LLM about your code, request refactors, or generate snippets.
+              The current file is sent as context.
+            </span>
+          </div>
+          <div class="llm-input-row">
+            <textarea id="llm-input" placeholder="Ask the LLM (e.g. 'Explain this code', 'Optimize the loop', 'Add logging')"></textarea>
+            <button id="btn-ask-llm">Ask</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Status bar -->
+    <div class="statusbar">
+      <div class="status-item">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-text">Idle</span>
+      </div>
+      <div class="status-right">
+        <span class="status-item">
+          <span class="mono" id="cursor-pos">Ln 1, Col 1</span>
+        </span>
+        <span class="status-item">
+          <span class="mono">Spaces: 4</span>
+        </span>
+        <span class="status-item">
+          <span class="mono">UTF-8</span>
+        </span>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // --- Simple state helpers ---
+  const editorEl = document.getElementById("editor");
+  const consoleEl = document.getElementById("console-output");
+  const statusDot = document.getElementById("status-dot");
+  const statusText = document.getElementById("status-text");
+  const cursorPosEl = document.getElementById("cursor-pos");
+  const llmOutputEl = document.getElementById("llm-output");
+  const llmInputEl = document.getElementById("llm-input");
+  const llmModelEl = document.getElementById("llm-model");
+
+  function setStatus(text, mode) {
+    statusText.textContent = text;
+    statusDot.classList.remove("error");
+    if (mode === "error") {
+      statusDot.classList.add("error");
+    }
+  }
+
+  function appendConsole(text, type = "log") {
+    const line = document.createElement("div");
+    line.textContent = text;
+    if (type === "error") {
+      line.style.color = "#da4453";
+    }
+    consoleEl.appendChild(line);
+    consoleEl.scrollTop = consoleEl.scrollHeight;
+  }
+
+  function appendLLM(text, role) {
+    const block = document.createElement("div");
+    block.style.marginBottom = "6px";
+    const label = document.createElement("div");
+    label.style.fontSize = "10px";
+    label.style.textTransform = "uppercase";
+    label.style.letterSpacing = "0.06em";
+    label.style.marginBottom = "2px";
+    label.style.color = role === "user" ? "#3daee9" : "#bdc3c7";
+    label.textContent = role === "user" ? "You" : "Assistant";
+    const body = document.createElement("div");
+    body.textContent = text;
+    block.appendChild(label);
+    block.appendChild(body);
+    llmOutputEl.appendChild(block);
+    llmOutputEl.scrollTop = llmOutputEl.scrollHeight;
+  }
+
+  // --- Cursor position tracking ---
+  function updateCursorPos() {
+    const text = editorEl.value;
+    const pos = editorEl.selectionStart || 0;
+    const lines = text.slice(0, pos).split("\n");
+    const line = lines.length;
+    const col = lines[lines.length - 1].length + 1;
+    cursorPosEl.textContent = `Ln ${line}, Col ${col}`;
+  }
+  editorEl.addEventListener("keyup", updateCursorPos);
+  editorEl.addEventListener("click", updateCursorPos);
+  editorEl.addEventListener("keydown", function (e) {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const start = editorEl.selectionStart;
+      const end = editorEl.selectionEnd;
+      const value = editorEl.value;
+      editorEl.value = value.substring(0, start) + "    " + value.substring(end);
+      editorEl.selectionStart = editorEl.selectionEnd = start + 4;
+      updateCursorPos();
+    }
+  });
+  updateCursorPos();
+
+  // --- Tabs (Console / LLM) ---
+  document.querySelectorAll(".side-tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".side-tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".side-panel").forEach(p => p.classList.remove("active"));
+      tab.classList.add("active");
+      const target = tab.getAttribute("data-target");
+      document.getElementById(target).classList.add("active");
+    });
+  });
+
+  // --- Run Python (backend hook) ---
+  document.getElementById("btn-run").addEventListener("click", async () => {
+    const code = editorEl.value;
+    appendConsole("▶ Running main.py...", "log");
+    setStatus("Running Python…", null);
+
+    // BACKEND CONTRACT:
+    // POST /run-python
+    // body: { code: string }
+    // response: { stdout: string, stderr: string, exitCode: number }
+    try {
+      // Replace this with your real backend call.
+      // Example:
+      // const res = await fetch("/run-python", {
+      //   method: "POST",
+      //   headers: { "Content-Type": "application/json" },
+      //   body: JSON.stringify({ code })
+      // });
+      // const data = await res.json();
+
+      // --- Demo stub (remove in real integration) ---
+      await new Promise(r => setTimeout(r, 400));
+      const data = {
+        stdout: 'Hello from KDE LLM Python IDE!\nLine 0\nLine 1\nLine 2\n',
+        stderr: '',
+        exitCode: 0
+      };
+      // ---------------------------------------------
+
+      if (data.stdout) {
+        data.stdout.split("\n").forEach(line => line && appendConsole(line, "log"));
+      }
+      if (data.stderr) {
+        data.stderr.split("\n").forEach(line => line && appendConsole(line, "error"));
+      }
+      if (data.exitCode !== 0) {
+        appendConsole(`Process exited with code ${data.exitCode}`, "error");
+        setStatus(`Exit code ${data.exitCode}`, "error");
+      } else {
+        setStatus("Finished (exit 0)", null);
+      }
+    } catch (err) {
+      appendConsole("Runtime error: " + err.message, "error");
+      setStatus("Runtime error", "error");
+    }
+  });
+
+  document.getElementById("btn-clear-console").addEventListener("click", () => {
+    consoleEl.innerHTML = "";
+  });
+
+  // --- Simple "formatter" (placeholder) ---
+  document.getElementById("btn-format").addEventListener("click", () => {
+    // BACKEND CONTRACT (optional):
+    // POST /format-python
+    // body: { code: string }
+    // response: { code: string }
+    // For now, just trim trailing spaces as a placeholder.
+    const lines = editorEl.value.split("\n").map(l => l.replace(/\s+$/g, ""));
+    editorEl.value = lines.join("\n");
+    updateCursorPos();
+    setStatus("Formatted (basic trim)", null);
+  });
+
+  // --- LLM integration ---
+  document.getElementById("btn-ask-llm").addEventListener("click", async () => {
+    const question = llmInputEl.value.trim();
+    if (!question) return;
+    const model = llmModelEl.value;
+    const code = editorEl.value;
+
+    appendLLM(question, "user");
+    llmInputEl.value = "";
+    setStatus(`Querying LLM (${model})…`, null);
+
+    // BACKEND CONTRACT:
+    // POST /llm
+    // body: { model: string, code: string, question: string }
+    // response: { answer: string }
+    try {
+      // Replace this with your real backend call.
+      // Example:
+      // const res = await fetch("/llm", {
+      //   method: "POST",
+      //   headers: { "Content-Type": "application/json" },
+      //   body: JSON.stringify({ model, code, question })
+      // });
+      // const data = await res.json();
+
+      // --- Demo stub (remove in real integration) ---
+      await new Promise(r => setTimeout(r, 500));
+      const data = {
+        answer:
+          "This is a placeholder LLM response.\n\n" +
+          "In a real setup, your backend would call the selected model (" +
+          model +
+          ") with the current file as context and return a streamed or full answer."
+      };
+      // ---------------------------------------------
+
+      appendLLM(data.answer, "assistant");
+      setStatus("LLM response received", null);
+    } catch (err) {
+      appendLLM("LLM error: " + err.message, "assistant");
+      setStatus("LLM error", "error");
+    }
+  });
+</script>
+</body>
+</html>
